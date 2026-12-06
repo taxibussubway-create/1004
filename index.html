@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>별 줍기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a small, calm bedtime arcade toy
+   IDEA a glass jar on a hill catching stars that fall at night
+   PICTURE the whole game board: sky, moon, hills, jar, falling stars and meteors
+   COLOUR fixed night palette: ink-blue sky #0d1b3d, star yellow #ffd84a, jar glass #bfe6ff, meteor coral #ff6b4a
+   TYPE Jua for title and numbers + Gowun Dodum for text
+   LAYOUT modest title row with score on the right, board under it filling the width up to 520px, one phone screen */
+:root{color-scheme:dark;--bg:#081230;--ink:#eef3ff;--soft:#9fb0d8;--star:#ffd84a;--coral:#ff6b4a;--panel:#12224d;--edge:#2a3f7a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(120% 80% at 50% 0%,#14286090 0%,transparent 60%),var(--bg);color:var(--ink);font:16px/1.5 "Gowun Dodum",system-ui,sans-serif;overflow-x:clip;padding:max(16px,env(safe-area-inset-top,0px)) max(5vw,16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(5vw,16px,env(safe-area-inset-left,0px))}
+.wrap{max-width:520px;margin:0 auto;display:flex;flex-direction:column;gap:12px;height:100%}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font:400 clamp(32px,7vw,44px)/1.05 Jua,sans-serif;margin:0;letter-spacing:-.02em}
+.sub{margin:4px 0 0;color:var(--soft);font-size:15px}
+.hud{display:flex;gap:16px;font-family:Jua,sans-serif}
+.hud div{text-align:right;line-height:1.1}
+.hud b{display:block;font-weight:400;font-size:28px;color:var(--star);font-variant-numeric:tabular-nums}
+.hud span{font-size:13px;color:var(--soft)}
+.board{position:relative;flex:1;min-height:420px;max-height:760px;border-radius:22px;overflow:hidden;border:2px solid var(--edge);box-shadow:inset 0 0 0 6px #0b1838;background:#0d1b3d;touch-action:none;user-select:none;-webkit-user-select:none}
+.board canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:none}
+.card{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);width:min(86%,320px);background:#0b1838e6;border:2px solid var(--edge);border-radius:18px;padding:20px 20px 18px;text-align:center}
+.card h2{font:400 30px/1.1 Jua,sans-serif;margin:0 0 6px}
+.card p{margin:0 0 14px;color:var(--soft);font-size:15px}
+.card .big{font:400 56px/1 Jua,sans-serif;color:var(--star);margin:4px 0 6px}
+.legend{display:flex;justify-content:center;gap:14px;margin:0 0 16px;font-size:14px;color:var(--ink);flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+button{font:400 20px/1 Jua,sans-serif;color:#1a1300;background:var(--star);border:0;border-radius:14px;min-height:48px;padding:0 28px;cursor:pointer;box-shadow:0 4px 0 #b8901a}
+button:hover{filter:brightness(1.06)}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #b8901a}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.hint{color:var(--soft);font-size:13px;text-align:center;margin:0}
+.lives{position:absolute;left:14px;top:12px;display:flex;gap:6px;pointer-events:none}
+.lives svg{width:22px;height:22px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>별 줍기</h1>
+      <p class="sub">떨어지는 별을 병에 담고, 운석은 피하세요.</p>
+    </div>
+    <div class="hud">
+      <div><b id="score">0</b><span>점수</span></div>
+      <div><b id="best">0</b><span>최고</span></div>
+    </div>
+  </div>
+  <div class="board" id="board">
+    <canvas id="cv"></canvas>
+    <div class="lives" id="lives"></div>
+    <div class="card" id="card">
+      <h2 id="cardTitle">밤하늘이 열렸어요</h2>
+      <div class="big" id="cardScore" hidden>0</div>
+      <p id="cardText">마우스나 손가락, 화살표 키로 병을 움직여요.</p>
+      <div class="legend" id="legend">
+        <span><i style="background:#ffd84a"></i>별 +1</span>
+        <span><i style="background:#fff3b0;box-shadow:0 0 6px #ffd84a"></i>큰 별 +5</span>
+        <span><i style="background:#ff6b4a"></i>운석 −1목숨</span>
+      </div>
+      <button id="go" type="button">시작하기</button>
+    </div>
+  </div>
+  <p class="hint">스페이스바: 일시정지 · 목숨 3개</p>
+</div>
+<script>
+{
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d'),board=document.getElementById('board');
+const $=id=>document.getElementById(id);
+let W=0,H=0,dpr=1;
+let best=0;try{best=+localStorage.getItem('starjar-best')||0}catch(e){}
+$('best').textContent=best;
+
+// seeded background stars
+let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+let sky=[];
+function makeSky(){seed=7;sky=Array.from({length:Math.round(W*H/2600)},()=>({x:rnd()*W,y:rnd()*H*.78,r:rnd()*1.3+.3,p:rnd()*6.28}))}
+
+function resize(){const r=board.getBoundingClientRect();W=r.width;H=r.height;dpr=Math.min(2,window.devicePixelRatio||1);cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);makeSky();jar.y=H-groundH()-4;if(!jar.x)jar.x=W/2;jar.tx=Math.min(Math.max(jar.tx||W/2,jar.w/2),W-jar.w/2);if(state!=='play')draw(0)}
+const groundH=()=>Math.max(56,H*.11);
+
+const jar={x:0,tx:0,y:0,w:74,h:84};
+let items=[],parts=[],score=0,lives=3,state='idle',t=0,spawnT=0,shake=0,flash=0,glow=0,keys={};
+
+function heart(on){return `<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3.1 1.7-1.9 3.1-3.1 5.3-3.1 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" fill="${on?'#ff6b8a':'#2a3f7a'}"/></svg>`}
+function renderLives(){$('lives').innerHTML=[0,1,2].map(i=>heart(i<lives)).join('')}
+
+function spawn(){
+  const lvl=Math.min(1,t/90);
+  const r=Math.random();
+  const type=r<.07?'gold':r<.24+lvl*.18?'rock':'star';
+  const size=type==='gold'?17:type==='rock'?14+Math.random()*6:11;
+  items.push({type,x:size+Math.random()*(W-size*2),y:-20,r:size,vy:(90+Math.random()*50)*(1+lvl*1.2)*(type==='gold'?1.15:1),vx:(Math.random()-.5)*20,rot:Math.random()*6,vr:(Math.random()-.5)*3});
+}
+function burst(x,y,col,n){for(let i=0;i<n;i++){const a=Math.random()*6.28,s=60+Math.random()*160;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-60,life:.6+Math.random()*.4,col})}}
+
+function update(dt){
+  t+=dt;
+  if(keys.ArrowLeft||keys.a)jar.tx-=420*dt;
+  if(keys.ArrowRight||keys.d)jar.tx+=420*dt;
+  jar.tx=Math.min(Math.max(jar.tx,jar.w/2),W-jar.w/2);
+  jar.x+=(jar.tx-jar.x)*Math.min(1,dt*14);
+  spawnT-=dt;
+  if(spawnT<=0){spawn();spawnT=Math.max(.32,.95-t*.008)}
+  const top=jar.y-jar.h;
+  for(const it of items){
+    it.y+=it.vy*dt;it.x+=it.vx*dt;it.rot+=it.vr*dt;
+    if(it.x<it.r||it.x>W-it.r)it.vx*=-1;
+    if(!it.done&&it.y+it.r>=top+8&&it.y<top+30&&Math.abs(it.x-jar.x)<jar.w/2+it.r*.4){
+      it.done=true;
+      if(it.type==='rock'){lives--;shake=.35;flash=.4;burst(it.x,it.y,'#ff6b4a',18);renderLives();if(lives<=0)end()}
+      else{const p=it.type==='gold'?5:1;score+=p;glow=1;burst(it.x,top+10,it.type==='gold'?'#fff3b0':'#ffd84a',it.type==='gold'?22:10);$('score').textContent=score}
+    }
+    if(!it.done&&it.y>H-groundH()+it.r){it.done=true;if(it.type==='rock')burst(it.x,H-groundH(),'#ff9a6b',8)}
+  }
+  items=items.filter(i=>!i.done);
+  for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=380*dt;p.life-=dt}
+  parts=parts.filter(p=>p.life>0);
+  shake=Math.max(0,shake-dt);flash=Math.max(0,flash-dt);glow=Math.max(0,glow-dt*2);
+}
+
+function starPath(x,y,r,rot){ctx.beginPath();for(let i=0;i<10;i++){const a=rot+i*Math.PI/5-Math.PI/2,rr=i%2?r*.46:r;ctx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}ctx.closePath()}
+
+function drawBg(time){
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0a1534');g.addColorStop(.7,'#1b2f6b');g.addColorStop(1,'#2b3f80');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  for(const s of sky){ctx.globalAlpha=.45+.45*Math.sin(time*1.5+s.p);ctx.fillStyle='#dfe8ff';ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,6.28);ctx.fill()}
+  ctx.globalAlpha=1;
+  // moon
+  const mx=W*.8,my=H*.14,mr=Math.min(W,H)*.07;
+  ctx.fillStyle='#fff6d6';ctx.shadowColor='#fff3b0';ctx.shadowBlur=30;ctx.beginPath();ctx.arc(mx,my,mr,0,6.28);ctx.fill();ctx.shadowBlur=0;
+  ctx.fillStyle='#0f1d45';ctx.beginPath();ctx.arc(mx+mr*.45,my-mr*.2,mr*.9,0,6.28);ctx.fill();
+  // far hills
+  const gh=groundH();
+  ctx.fillStyle='#22366f';ctx.beginPath();ctx.moveTo(0,H-gh-30);
+  for(let x=0;x<=W;x+=W/8)ctx.quadraticCurveTo(x+W/16,H-gh-60-Math.sin(x*.02)*14,x+W/8,H-gh-28);
+  ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+  // near ground
+  ctx.fillStyle='#14234f';ctx.beginPath();ctx.moveTo(0,H-gh);ctx.quadraticCurveTo(W/2,H-gh-26,W,H-gh);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+  ctx.fillStyle='#1d3168';ctx.fillRect(0,H-gh+6,W,2);
+}
+
+function drawJar(){
+  const {x,y,w,h}=jar,l=x-w/2,top=y-h;
+  const fill=Math.min(1,(score%40)/40+(score>=40?.15:0));
+  // shadow
+  ctx.fillStyle='#0008';ctx.beginPath();ctx.ellipse(x,y+4,w*.55,6,0,0,6.28);ctx.fill();
+  // glow
+  if(glow>0||score>0){ctx.shadowColor='#ffd84a';ctx.shadowBlur=14+glow*30}
+  // stars inside
+  ctx.save();ctx.beginPath();ctx.roundRect(l+4,top+12,w-8,h-14,12);ctx.clip();
+  const fh=(h-14)*fill;ctx.fillStyle='#ffd84a55';ctx.fillRect(l,y-fh,w,fh);
+  ctx.shadowBlur=0;
+  for(let i=0;i<Math.min(score,30);i++){const sx=l+10+((i*37)%(w-20)),sy=y-6-((i*13)%Math.max(6,fh));ctx.fillStyle='#ffd84a';starPath(sx,sy,4,i);ctx.fill()}
+  ctx.restore();ctx.shadowBlur=0;
+  // glass
+  ctx.strokeStyle='#bfe6ff';ctx.lineWidth=3;ctx.fillStyle='#bfe6ff22';
+  ctx.beginPath();ctx.roundRect(l+4,top+12,w-8,h-12,14);ctx.fill();ctx.stroke();
+  // neck/rim
+  ctx.fillStyle='#8fb8e0';ctx.beginPath();ctx.roundRect(l,top,w,14,6);ctx.fill();
+  ctx.fillStyle='#d8f0ff';ctx.fillRect(l+6,top+3,w-12,3);
+  // highlight
+  ctx.strokeStyle='#ffffff88';ctx.lineWidth=4;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(l+14,top+24);ctx.lineTo(l+14,y-14);ctx.stroke();
+}
+
+function drawItem(it){
+  if(it.type==='rock'){
+    const tg=ctx.createLinearGradient(it.x,it.y,it.x-it.vx*.3,it.y-it.r*4);tg.addColorStop(0,'#ff6b4acc');tg.addColorStop(1,'#ff6b4a00');
+    ctx.fillStyle=tg;ctx.beginPath();ctx.moveTo(it.x-it.r*.8,it.y);ctx.lineTo(it.x-it.vx*.25,it.y-it.r*4.5);ctx.lineTo(it.x+it.r*.8,it.y);ctx.fill();
+    ctx.save();ctx.translate(it.x,it.y);ctx.rotate(it.rot);
+    ctx.fillStyle='#6b4a44';ctx.beginPath();for(let i=0;i<7;i++){const a=i/7*6.28,rr=it.r*(.8+((i*5)%3)*.12);ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}ctx.closePath();ctx.fill();
+    ctx.fillStyle='#4a302c';ctx.beginPath();ctx.arc(it.r*.25,it.r*.2,it.r*.28,0,6.28);ctx.fill();
+    ctx.fillStyle='#ff9a6b';ctx.beginPath();ctx.arc(-it.r*.3,-it.r*.35,it.r*.18,0,6.28);ctx.fill();
+    ctx.restore();
+  }else{
+    const gold=it.type==='gold';
+    ctx.shadowColor='#ffd84a';ctx.shadowBlur=gold?24:12;
+    ctx.fillStyle=gold?'#fff3b0':'#ffd84a';starPath(it.x,it.y,it.r,it.rot);ctx.fill();
+    ctx.shadowBlur=0;ctx.fillStyle='#ffffffaa';starPath(it.x-it.r*.15,it.y-it.r*.15,it.r*.35,it.rot);ctx.fill();
+  }
+}
+
+function draw(time){
+  ctx.save();
+  if(shake>0)ctx.translate((Math.random()-.5)*12*shake,(Math.random()-.5)*12*shake);
+  drawBg(time);
+  for(const it of items)drawItem(it);
+  drawJar();
+  for(const p of parts){ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.col;ctx.fillRect(p.x-2,p.y-2,4,4)}
+  ctx.globalAlpha=1;ctx.restore();
+  if(flash>0){ctx.fillStyle=`rgba(255,80,60,${flash*.5})`;ctx.fillRect(0,0,W,H)}
+  if(state==='pause'){ctx.fillStyle='#0008';ctx.fillRect(0,0,W,H);ctx.fillStyle='#eef3ff';ctx.font='32px Jua, sans-serif';ctx.textAlign='center';ctx.fillText('일시정지',W/2,H*.4)}
+}
+
+let last=0;
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000||0);last=now;
+  if(state==='play')update(dt);
+  draw(now/1000);
+  requestAnimationFrame(loop);
+}
+
+function start(){
+  items=[];parts=[];score=0;lives=3;t=0;spawnT=.4;shake=0;flash=0;
+  $('score').textContent=0;renderLives();
+  $('card').hidden=true;state='play';
+}
+function end(){
+  state='over';
+  if(score>best){best=score;try{localStorage.setItem('starjar-best',best)}catch(e){}$('best').textContent=best}
+  $('cardTitle').textContent=score>=best&&score>0?'새 기록이에요!':'운석에 맞았어요';
+  $('cardScore').hidden=false;$('cardScore').textContent=score;
+  $('cardText').textContent=`별 ${score}점을 모았어요. 최고 기록 ${best}점.`;
+  $('legend').hidden=true;$('go').textContent='다시 하기';
+  $('card').hidden=false;$('go').focus();
+}
+
+// posed scene at rest
+function pose(){
+  score=12;
+  items=[{type:'star',x:W*.22,y:H*.62,r:11,rot:.3},{type:'gold',x:W*.68,y:H*.22,r:17,rot:1},{type:'rock',x:W*.82,y:H*.55,r:16,rot:.5,vx:-10},{type:'star',x:W*.42,y:H*.08,r:11,rot:2},{type:'star',x:W*.12,y:H*.3,r:11,rot:1.2}];
+}
+
+function setX(e){const r=board.getBoundingClientRect();jar.tx=e.clientX-r.left}
+board.addEventListener('pointermove',e=>{if(state==='play')setX(e)});
+board.addEventListener('pointerdown',e=>{if(state==='play'){setX(e);board.setPointerCapture?.(e.pointerId)}});
+addEventListener('keydown',e=>{
+  if(['ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();
+  keys[e.key]=true;
+  if(e.key===' '){if(state==='play')state='pause';else if(state==='pause'){state='play';last=performance.now()}}
+});
+addEventListener('keyup',e=>{keys[e.key]=false});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')state='pause'});
+$('go').addEventListener('click',start);
+
+const ro=new ResizeObserver(resize);ro.observe(board);
+resize();pose();renderLives();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
